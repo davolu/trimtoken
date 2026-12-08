@@ -1,0 +1,18 @@
+architecture: layered
+entities:
+  - name: Member
+    plural: members
+    fields:
+      - name: str
+      - level: "int = 1"
+    finders: [name]
+    rules:
+      - name: not_blank
+      - level: between 1 and 5
+extras:
+  - owner: MemberService
+    sig: "upgrade(self, item_id: int) -> Member"
+    transition: {field: level, from: [1, 2], to: 3}
+  - owner: "module:services.py"
+    sig: "total_levels(members: list) -> int"
+    logic: "sum of m.level over members; 0 when empty"

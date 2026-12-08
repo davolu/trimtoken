@@ -1,0 +1,20 @@
+architecture: layered
+entities:
+  - name: Row
+    plural: rows
+    fields:
+      - name: str
+      - code: str
+      - note: str
+      - qty: int
+      - score: int
+      - tag: str
+      - email: str
+    rules:
+      - name: not_blank
+      - code: digits
+      - note: "contains \"@\""
+      - qty: "> 0"
+      - score: between 1 and 10
+      - tag: max_len 4
+      - email: "matches \"[^@]+@[^@]+\""

@@ -1,0 +1,35 @@
+architecture: hexagonal
+service:
+  init: [repo, notifier]
+  check: _check
+  events:
+    attr: notifier
+    method: notify
+    created: "{entity}.created"
+    updated: "{entity}.updated"
+    deleted: "{entity}.deleted"
+ports:
+  extra:
+    - name: Notifier
+      methods: ["notify(self, event: str, payload: dict) -> None"]
+adapters:
+  fakes:
+    - name: FakeNotifier
+      implements: Notifier
+      record: events
+entities:
+  - name: Vehicle
+    plural: vehicles
+    fields:
+      - plate: str
+      - mileage: int
+      - status: "str = 'active'"
+    finders: [plate]
+    rules:
+      - plate: not_blank
+      - mileage: ">= 0"
+      - status: "in [active, in_service, retired]"
+extras:
+  - owner: VehicleService
+    sig: "retire(self, item_id: int) -> Vehicle"
+    transition: {field: status, from: [active, in_service], to: retired}

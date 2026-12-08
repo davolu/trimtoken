@@ -1,0 +1,19 @@
+architecture: cqrs
+entities:
+  - name: Ticket
+    plural: tickets
+    fields:
+      - holder: str
+      - price: float
+      - status: "str = 'reserved'"
+    finders: [holder]
+    rules:
+      - holder: not_blank
+      - price: ">= 0"
+      - status: "in [reserved, paid]"
+extras:
+  - new_class: TicketReportHandler
+    file: queries.py
+    entity: Ticket
+    sig: "handle(self, status: str) -> list"
+    logic: "tickets whose status equals status, sorted by price then id"
