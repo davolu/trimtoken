@@ -49,6 +49,26 @@ trimtoken model fetch
 
 ## Quickstart
 
+Start from one sentence. `trimtoken new` makes one Claude call that expands the sentence into a full brief (in the style of `examples/workshop/brief.md`) and test data for each entity, plus a pytest file for the extra rules. TrimToken writes the standard per-entity tests (model, repository, CRUD, validation, handlers) from the test data with a template. It saves `brief.md` and `tests/`, shows the brief, and asks `Build now? [Y/n/e=edit]`. `e` opens `$EDITOR` on the brief. Then it runs the normal build against those tests. `--yes` skips the question.
+
+```bash
+trimtoken new "build me a bike shop backend" --model sonnet --out ./bike-shop
+```
+
+TrimToken builds small Python backends from three templates: layered, CQRS (add "CQRS style" to the sentence) and hexagonal. If the sentence asks for something else, such as a front end or a non-Python app, `trimtoken new` says so and builds nothing.
+
+Three live runs on Sonnet 5.5 on 9 December 2026. The first two used an earlier version of the expansion call, which read all three reference briefs and their tests and had Claude write every test file. For the third, the expansion call was made smaller: it reads the layered reference brief, the architecture and extra-rules sections of the other two, and one extras test file, and Claude writes only the brief, the test data and the extras tests.
+
+| Request | Expansion prompt | Tests | Fix rounds | Last resort | Claude $ (expansion call) | Meter's Claude-alone estimate | Compared with the estimate |
+|---|---|---|---|---|---|---|---|
+| "build me a backend for a small gym: members, trainers, classes and bookings" | earlier, larger | 23/23 | 1 | no | $0.1994 ($0.1614) | $0.0345 | −477.7% |
+| "a library backend with books, members and loans, CQRS style" | earlier, larger | 15/15 | 1 | no | $0.1629 ($0.1216) | $0.0236 | −591.4% |
+| "build me a backend for a small gym: members, trainers, classes and bookings" | current, smaller | 30/30 | 1 | no | $0.1313 ($0.0965) | $0.0361 | −263.8% |
+
+`trimtoken new` does not save money on a one-sentence request. The expansion call reads reference briefs and writes a full brief and tests, and in these runs it cost 73% to 81% of the total. The estimate prices one imagined Claude call that writes only the project source from the one sentence, so it does not include writing a brief or tests. All three builds passed their generated tests, and an independent pytest run agreed. In each, one fix round applied edits and no last resort ran.
+
+If you already have a brief, skip the expansion call:
+
 `examples/workshop/` is a layered bike-workshop brief of about the same size as the benchmark projects, with a real pytest suite, so the build is checked by tests. It does not promise a saving. In a live run on 9 December 2026, the workshop build on Sonnet 5.5 passed 21 of 21 tests but cost $0.0590, while the meter's Claude-alone estimate was $0.0406 (−45.2%, meaning dearer). Two spec-fix rounds applied no edits, and Claude then rewrote two units as a last resort. A later Sonnet 5.5 run, with a more tolerant fix-reply parser that accepts a SEARCH marker with no target word, passed 21 of 21 after one fix round for $0.0357, against an estimate of $0.0409 (+12.5%). The same example on Haiku 5.5 passed 21 of 21 on the first try for $0.0019, against an estimate of $0.0020 (+6.5%). These meter comparisons are against an estimate, not a measured Claude-alone run, and one run per setting is not an average.
 
 ```bash

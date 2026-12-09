@@ -33,6 +33,7 @@ def estimate_claude_alone(
     system: str,
     prices: PriceTable,
     model: str,
+    input_note: str = "the brief",
 ) -> AloneEstimate:
     """Price one Claude-alone call that emits the source this build produced.
 
@@ -50,7 +51,7 @@ def estimate_claude_alone(
     method = (
         "Estimate, not a measurement. "
         "One Claude call is priced as if it wrote the same source this build produced, with no fix rounds. "
-        "Input tokens are the character length of the Claude-alone system prompt plus the brief, "
+        f"Input tokens are the character length of the Claude-alone system prompt plus {input_note}, "
         f"divided by 4 and rounded up ({input_tokens} tokens). "
         "Output tokens are the character length of that source, "
         f"divided by 4 and rounded up ({output_tokens} tokens). "

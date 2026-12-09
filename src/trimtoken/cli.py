@@ -1,4 +1,4 @@
-"""Command line: build, bench, model fetch, and the MCP server."""
+"""Command line: new, build, bench, model fetch, and the MCP server."""
 
 from __future__ import annotations
 
@@ -69,6 +69,22 @@ def build_parser() -> argparse.ArgumentParser:
     _model_flags(build)
     build.set_defaults(handler=cmd_build)
 
+    new = commands.add_parser(
+        "new",
+        help="expand a one-sentence request into a brief and starter tests, then build",
+    )
+    new.add_argument("request", help="one sentence, for example \"build me a bike shop backend\"")
+    new.add_argument("--model", default="sonnet", help="Claude model id or alias (default: sonnet)")
+    new.add_argument("--out", help="directory for brief.md, tests/ and the project (default: ./trimtoken-<words>)")
+    new.add_argument("--yes", action="store_true", help="build without asking 'Build now?'")
+    new.add_argument("--language", default="python", help="language backend (default: python)")
+    new.add_argument("--cap", type=float, help="spend cap in USD, expansion call included")
+    new.add_argument("--prices", help="JSON price table")
+    new.add_argument("--max-fix-rounds", type=int, default=None, help="spec fix rounds before the last resort (default 2)")
+    new.add_argument("--threads", type=int, default=8, help="CPU threads for the local model")
+    _model_flags(new)
+    new.set_defaults(handler=cmd_new)
+
     bench = commands.add_parser("bench", help="run the fresh benchmark, both arms, under a spend cap")
     bench.add_argument("--cap", type=float, required=True, help="spend cap in USD. The published run used 6")
     bench.add_argument("--out", default="bench-out", help="directory for this run's results (default: bench-out)")
@@ -134,6 +150,35 @@ def cmd_build(args: argparse.Namespace) -> int:
     if result.stopped == "passed" and result.files:
         return 0
     return 1
+
+
+def cmd_new(args: argparse.Namespace) -> int:
+    from trimtoken.newcmd import run_new
+
+    outcome = run_new(
+        args.request,
+        model=args.model,
+        out=args.out,
+        yes=args.yes,
+        cap=args.cap,
+        prices_path=args.prices,
+        language=args.language,
+        max_fix_rounds=args.max_fix_rounds,
+        threads=args.threads,
+        gguf=args.gguf,
+        hf_repo=args.hf_repo,
+        hf_file=args.hf_file,
+        model_sha256=args.model_sha256,
+        cache=args.cache,
+    )
+    result = outcome.result
+    if result is not None:
+        for line in result.log:
+            print(redact(line), flush=True)
+        print(outcome.meter, flush=True)
+    for message in outcome.messages:
+        print(redact(message), flush=True)
+    return outcome.exit_code
 
 
 def cmd_bench(args: argparse.Namespace) -> int:

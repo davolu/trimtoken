@@ -36,8 +36,17 @@ def perform_build(
     cache: str | Path | None = None,
     architect_factory=None,
     write_unit=None,
+    ledger: SpendLedger | None = None,
+    alone_request: str | None = None,
+    report_extra: dict | None = None,
 ) -> tuple[BuildResult, AloneEstimate, str]:
     """Run one spec build and render the savings meter.
+
+    ``ledger`` shares a spend cap with an earlier call, such as the expansion
+    call of ``trimtoken new``. When an earlier call on the same architect wrote
+    the brief, pass the original one-sentence request as ``alone_request``: the
+    Claude-alone estimate then prices one call from that sentence, and every
+    call on the architect (expansion included) is counted as measured spend.
 
     Pass ``architect_factory`` and ``write_unit`` in tests to avoid the network
     and the local model. The real path reads ``ANTHROPIC_API_KEY`` and, the
@@ -47,7 +56,7 @@ def perform_build(
     backend = get_language(language)
     prices = load_prices(prices_path)
     model_id = prices.resolve(model)
-    ledger = SpendLedger(cap)
+    ledger = ledger if ledger is not None else SpendLedger(cap)
     if architect_factory is None:
         require_api_key()
         architect = ClaudeArchitect(model_id, prices, ledger)
@@ -77,11 +86,16 @@ def perform_build(
         max_fix_rounds=max_fix_rounds,
     )
     estimate = estimate_claude_alone(
-        brief=brief,
+        brief=alone_request if alone_request is not None else brief,
         files=result.files,
         system=backend.alone_system(),
         prices=prices,
         model=model_id,
+        input_note=(
+            "the one-sentence request (not the expanded brief, which is an intermediate TrimToken wrote and paid for)"
+            if alone_request is not None
+            else "the brief"
+        ),
     )
     meter = render_meter(
         model=model_id,
@@ -105,7 +119,7 @@ def perform_build(
         )
     meter = redact(meter)
     if out:
-        write_output(Path(out), result, estimate, meter, licence.message, prices)
+        write_output(Path(out), result, estimate, meter, licence.message, prices, extra=report_extra)
     return result, estimate, meter
 
 
@@ -137,6 +151,7 @@ def write_output(
     meter: str,
     licence_message: str,
     prices: PriceTable,
+    extra: dict | None = None,
 ) -> None:
     out.mkdir(parents=True, exist_ok=True)
     if result.files:
@@ -188,6 +203,8 @@ def write_output(
         "log": [redact(line) for line in result.log],
         "replies": list(result.replies),
     }
+    if extra:
+        report.update(extra)
     (out / "trimtoken-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 

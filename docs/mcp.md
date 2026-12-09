@@ -1,10 +1,10 @@
 # MCP server
 
-`trimtoken mcp` speaks the Model Context Protocol on standard input and output. A coding agent that can launch a local stdio server can call the `build` tool.
+`trimtoken mcp` speaks the Model Context Protocol on standard input and output. A coding agent that can launch a local stdio server can call the `build` tool or the `new_from_sentence` tool.
 
 The process reads `ANTHROPIC_API_KEY` from its environment. The default local model repo is public. `HF_TOKEN` (or `HUGGING_FACE_HUB_TOKEN`) is optional and only needed for a private or gated model repo. TrimToken does not print those values.
 
-## Tool
+## Tools
 
 `build`
 
@@ -19,6 +19,18 @@ The process reads `ANTHROPIC_API_KEY` from its environment. The default local mo
 | `max_fix_rounds` | no | Spec fix rounds before the last-resort rewrite. Default 2 |
 
 The tool result is the savings meter, then the generated files. The Claude-alone figure in the meter is an estimate. The method line says how it was computed.
+
+`new_from_sentence`
+
+| Argument | Required | Meaning |
+|---|---|---|
+| `request` | yes | One sentence, such as "build me a bike shop backend" |
+| `out` | yes | Directory for `brief.md`, `tests/` and the project |
+| `model` | no | Claude model id or alias. Default `sonnet` |
+| `cap` | no | Spend cap in USD, expansion call included |
+| `max_fix_rounds` | no | Spec fix rounds before the last-resort rewrite. Default 2 |
+
+One Claude call expands the sentence into a full brief, test data per entity and a pytest file for the extra rules. TrimToken writes the standard per-entity tests from the test data with a template. Everything is saved under `out`, and the normal build then runs against those tests. There is no confirmation step, so both the expansion call and the build are billed. If the request is outside the templates (layered, CQRS or hexagonal in-memory Python backends), the result says so and nothing is built. The meter counts the expansion call, and its Claude-alone estimate starts from the one sentence.
 
 ## Client configuration
 

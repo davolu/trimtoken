@@ -1,4 +1,4 @@
-"""Stdio MCP server. Exposes one tool, ``build``, that runs a TrimToken build.
+"""Stdio MCP server. Exposes ``build`` and ``new_from_sentence``.
 
 Messages use Content-Length framing. A single JSON line is also accepted.
 """
@@ -58,7 +58,31 @@ TOOL = {
 }
 
 
-def handle(message: dict, runner=None) -> dict | None:
+NEW_TOOL = {
+    "name": "new_from_sentence",
+    "description": (
+        "Build a Python backend from a one-sentence request, such as 'build me a bike shop backend'. "
+        "One Claude call expands the sentence into a full brief and a starter pytest suite; both are written to out "
+        "(brief.md and tests/), then the normal TrimToken build runs against those tests. There is no confirmation "
+        "step, so the expansion call and the build are both billed. If the request is outside what the templates "
+        "support (layered, CQRS or hexagonal in-memory Python backends), the reply says so and nothing is built. "
+        "The savings meter includes the expansion call, and its Claude-alone estimate starts from the one sentence."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "request": {"type": "string", "description": "One-sentence description of the backend."},
+            "model": {"type": "string", "description": "Claude model id or alias. Default sonnet.", "default": "sonnet"},
+            "out": {"type": "string", "description": "Directory for brief.md, tests/ and the project."},
+            "cap": {"type": "number", "description": "Optional spend cap in USD, expansion call included."},
+            "max_fix_rounds": {"type": "integer", "description": "Spec fix rounds before the last-resort rewrite. Default 2."},
+        },
+        "required": ["request", "out"],
+    },
+}
+
+
+def handle(message: dict, runner=None, new_runner=None) -> dict | None:
     """Answer one JSON-RPC message. Notifications return None."""
     method = message.get("method")
     if isinstance(method, str) and method.startswith("notifications/"):
@@ -75,14 +99,18 @@ def handle(message: dict, runner=None) -> dict | None:
     if method == "ping":
         return _ok(msg_id, {})
     if method == "tools/list":
-        return _ok(msg_id, {"tools": [TOOL]})
+        return _ok(msg_id, {"tools": [TOOL, NEW_TOOL]})
     if method == "tools/call":
         params = message.get("params") or {}
-        if params.get("name") != "build":
-            return _fail(msg_id, -32602, "Unknown tool. TrimToken exposes build.")
+        name = params.get("name")
+        if name not in ("build", "new_from_sentence"):
+            return _fail(msg_id, -32602, "Unknown tool. TrimToken exposes build and new_from_sentence.")
         arguments = params.get("arguments") or {}
         try:
-            text = (runner or default_runner)(arguments)
+            if name == "new_from_sentence":
+                text = (new_runner or default_new_runner)(arguments)
+            else:
+                text = (runner or default_runner)(arguments)
         except TrimTokenError as exc:
             return _ok(msg_id, {"content": [{"type": "text", "text": redact(str(exc))}], "isError": True})
         except Exception as exc:
@@ -127,6 +155,38 @@ def default_runner(arguments: dict) -> str:
     if arguments.get("out"):
         body += f"\n\nWrote the project to {arguments['out']}."
     return body
+
+
+def default_new_runner(arguments: dict) -> str:
+    import io
+
+    from trimtoken.newcmd import run_new
+
+    request = arguments.get("request")
+    out = arguments.get("out")
+    if not isinstance(request, str) or not request.strip():
+        raise TrimTokenError("new_from_sentence needs a request string.")
+    if not isinstance(out, str) or not out.strip():
+        raise TrimTokenError("new_from_sentence needs an out directory.")
+    shown = io.StringIO()
+    outcome = run_new(
+        request,
+        model=str(arguments.get("model") or "sonnet"),
+        out=out,
+        yes=True,
+        cap=arguments.get("cap"),
+        max_fix_rounds=arguments.get("max_fix_rounds"),
+        stdout=shown,
+    )
+    parts = [shown.getvalue().rstrip()]
+    result = outcome.result
+    if result is not None:
+        parts.extend(redact(line) for line in result.log)
+        parts.append(outcome.meter)
+        if result.files:
+            parts.append("\n\n".join(f"### FILE: {name}\n```python\n{result.files[name]}```" for name in sorted(result.files)))
+    parts.extend(redact(message) for message in outcome.messages)
+    return "\n\n".join(part for part in parts if part)
 
 
 def read_message(stream):
