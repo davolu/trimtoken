@@ -131,7 +131,9 @@ def remove_copies(self, item_id: int, qty: int) -> Note:
 ```
 """
     backend = PythonBackend()
-    architect = ScriptedArchitect([spec, spec, spec, reply])
+    # The fix reply repeats the unchanged spec, so it applies 0 edits and the loop
+    # goes straight to the last resort.
+    architect = ScriptedArchitect([spec, spec, reply])
     result = run_spec_build(
         backend,
         architect,

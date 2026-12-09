@@ -32,11 +32,11 @@ pip install -e ".[dev]"
 
 `llama-cpp-python` is a dependency because inference runs on CPU through llama.cpp. The first build that has logic lines downloads the GGUF into the user cache (`~/.cache/trimtoken`, or `$XDG_CACHE_HOME/trimtoken`, or `$TRIMTOKEN_CACHE`) and checks its sha256 before loading it.
 
-The default model repo is `davolu/pycodegen-fn-0.5b-v3`, file `pycodegen-fn-0.5b-v3-q4_k_m.gguf`. The repo is private, so set a Hugging Face token for the download:
+The default model repo is `davolu/pycodegen-fn-0.5b-v3`, file `pycodegen-fn-0.5b-v3-q4_k_m.gguf`. The model repo is public, so the download needs no Hugging Face token. `HF_TOKEN` is optional and only matters if you point TrimToken at a private or gated model repo:
 
 ```bash
 export ANTHROPIC_API_KEY="your key"
-export HF_TOKEN="your token"    # only for the private model repo
+export HF_TOKEN="your token"    # optional; only for a private or gated model repo
 ```
 
 TrimToken reads those variables and does not log or print them. A checksum mismatch deletes a bad download. To point at another build, pass `--hf-repo`, `--hf-file`, and `--model-sha256` together. A local file is `--gguf /path/to/file.gguf`; the checksum is still checked.
@@ -49,7 +49,7 @@ trimtoken model fetch
 
 ## Quickstart
 
-`examples/workshop/` is a layered bike-workshop brief of about the same size as the benchmark projects, with a real pytest suite. Sonnet is the mid-size model. That is the combination where the meter has room to show a saving: the templates emit a lot more Python than the spec Claude writes.
+`examples/workshop/` is a layered bike-workshop brief of about the same size as the benchmark projects, with a real pytest suite, so the build is checked by tests. It does not promise a saving. In a live run on 9 December 2026, the workshop build on Sonnet 5.5 passed 21 of 21 tests but cost $0.0590, while the meter's Claude-alone estimate was $0.0406 (−45.2%, meaning dearer). Two spec-fix rounds applied no edits, and Claude then rewrote two units as a last resort. A later Sonnet 5.5 run, with a more tolerant fix-reply parser that accepts a SEARCH marker with no target word, passed 21 of 21 after one fix round for $0.0357, against an estimate of $0.0409 (+12.5%). The same example on Haiku 5.5 passed 21 of 21 on the first try for $0.0019, against an estimate of $0.0020 (+6.5%). These meter comparisons are against an estimate, not a measured Claude-alone run, and one run per setting is not an average.
 
 ```bash
 trimtoken build examples/workshop/brief.md --model sonnet --out ./app --tests examples/workshop/tests
@@ -82,7 +82,7 @@ The project directory also gets `trimtoken-report.json` with the same numbers. I
 
 The per-build estimate is a different number from the benchmark below. The benchmark ran Claude alone for real and compared the invoices. The meter does not re-run that baseline.
 
-The saving shows up on real-sized projects and on the larger models. A tiny brief can make the spec longer than the code it replaces, so the meter shows a loss against its estimate. A one-entity notes brief on Haiku did that: the meter read −81% versus the estimate, meaning the build cost more than the estimate. The cheapest model can cost slightly more even on the benchmark projects. In the fresh run, Haiku 5.5 was 4.7% more expensive than Claude alone ($0.0132 versus $0.0126). Sonnet 5.5, Opus 5.5, and Fable 5.2 were cheaper. Use the workshop example with Sonnet, not a one-entity brief with Haiku, when you want to see the saving.
+The saving shows up on real-sized projects and on the larger models. A tiny brief can make the spec longer than the code it replaces, so the meter shows a loss against its estimate. A one-entity notes brief on Haiku did that: the meter read −81% versus the estimate, meaning the build cost more than the estimate. The cheapest model can cost slightly more even on the benchmark projects. In the fresh run, Haiku 5.5 was 4.7% more expensive than Claude alone ($0.0132 versus $0.0126). Sonnet 5.5, Opus 5.5, and Fable 5.2 were cheaper. A single build can still come out dearer than the estimate, as the workshop run on Sonnet above did.
 
 ## Benchmark
 
@@ -173,7 +173,7 @@ The benchmark's Claude spend was $5.1917 over 83 calls, under a $6.00 cap.
 - The fix loop edits the spec at most twice, then rewrites only the units a failing test points at.
 - Claude is the architect. Other hosts are not wired up.
 - The local model download is about 398 MB and runs on CPU, which is slower than a hosted model.
-- The private model repo needs `HF_TOKEN`.
+- The default model repo is public. `HF_TOKEN` is optional and only needed for a private or gated model repo.
 - The per-build Claude-alone number is an estimate. The 37.3% figure is the benchmark result, with the limits above. It is a saving on real-sized projects and the larger models. Haiku 5.5 was 4.7% more expensive in that run ($0.0132 versus $0.0126), and a tiny project can cost more than the estimate.
 
 ## Roadmap

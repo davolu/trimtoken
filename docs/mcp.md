@@ -2,7 +2,7 @@
 
 `trimtoken mcp` speaks the Model Context Protocol on standard input and output. A coding agent that can launch a local stdio server can call the `build` tool.
 
-The process reads `ANTHROPIC_API_KEY` from its environment. If the local model repo is private, it also reads `HF_TOKEN` (or `HUGGING_FACE_HUB_TOKEN`). TrimToken does not print those values.
+The process reads `ANTHROPIC_API_KEY` from its environment. The default local model repo is public. `HF_TOKEN` (or `HUGGING_FACE_HUB_TOKEN`) is optional and only needed for a private or gated model repo. TrimToken does not print those values.
 
 ## Tool
 
@@ -36,7 +36,7 @@ Any MCP client that launches a local process and speaks JSON-RPC over stdio can 
       "args": ["mcp"],
       "env": {
         "ANTHROPIC_API_KEY": "set-this-in-the-client-config",
-        "HF_TOKEN": "set-this-if-the-model-repo-is-private"
+        "HF_TOKEN": "optional; only for a private or gated model repo"
       }
     }
   }

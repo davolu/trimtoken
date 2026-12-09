@@ -9,6 +9,7 @@ qualified Class.method (or function) name.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 
 from trimtoken.architect import CallRecord, Spend, spend_of
@@ -38,6 +39,7 @@ class BuildResult:
     local_characters: int = 0
     failing: list[str] = field(default_factory=list)
     error: str = ""
+    replies: list[dict[str, str]] = field(default_factory=list)
 
 
 UNVERIFIED = (
@@ -75,6 +77,23 @@ class _Memo:
         return self._cache[key]
 
 
+def full_spec_in_reply(current_spec: str, reply: str) -> str | None:
+    """Return a complete CSPEC if the fix reply is a whole fenced spec, not edits.
+
+    Only a fenced block that names an architecture counts. Returns None when the
+    reply has no such block or the block is the same spec as before.
+    """
+    for match in re.finditer(r"```(?:ya?ml)?[ \t]*\n(.*?)```", reply, re.S):
+        body = match.group(1)
+        if not re.search(r"^architecture:\s*\S+", body, re.M):
+            continue
+        candidate = body.rstrip() + "\n"
+        if candidate.strip() == current_spec.strip():
+            return None
+        return candidate
+    return None
+
+
 def run_spec_build(
     backend: LanguageBackend,
     architect,
@@ -101,6 +120,8 @@ def run_spec_build(
     log: list[str] = []
     overrides: dict[str, str] = {}
     last_resort_done = False
+    spec_fixes_stopped = False
+    replies: list[dict[str, str]] = []
 
     def finish() -> BuildResult:
         calls = list(architect.calls)
@@ -123,6 +144,7 @@ def run_spec_build(
             local_characters=sum(len(code) for code in generated.values()),
             failing=list(failing),
             error=error,
+            replies=[{"label": item["label"], "text": redact(item["text"])} for item in replies],
         )
 
     try:
@@ -142,7 +164,7 @@ def run_spec_build(
                 log.append(note)
 
         def ask_for_fix(fails: str) -> None:
-            nonlocal spec, fix_rounds
+            nonlocal spec, fix_rounds, spec_fixes_stopped
             fix_rounds += 1
             reply, _record = architect.complete(
                 label=f"fix{fix_rounds}",
@@ -155,8 +177,31 @@ def run_spec_build(
                 ],
                 max_tokens=backend.spec_max_tokens(),
             )
+            replies.append({"label": f"fix{fix_rounds}", "text": reply})
             spec, applied, missed = apply_spec_edits(spec, reply)
-            log.append(f"fix {fix_rounds}: edits applied {applied}, missed {missed}")
+            how = "search/replace"
+            if applied == 0 and missed == 0:
+                replacement = full_spec_in_reply(spec, reply)
+                if replacement is not None:
+                    spec = replacement
+                    applied = 1
+                    how = "full spec in the reply"
+            log.append(f"fix {fix_rounds}: edits applied {applied}, missed {missed}" + (f" ({how})" if applied else ""))
+            if applied == 0:
+                spec_fixes_stopped = True
+                reason = (
+                    "no SEARCH/REPLACE block and no full spec found in the reply"
+                    if missed == 0
+                    else "the SEARCH text did not match the current spec"
+                )
+                log.append(
+                    f"fix {fix_rounds} applied 0 edits: {reason}. "
+                    + (
+                        "Skipping further spec-fix rounds and going to the last resort."
+                        if tests
+                        else "Skipping further spec-fix rounds."
+                    )
+                )
 
         if not tests:
             while True:
@@ -167,7 +212,7 @@ def run_spec_build(
                     return finish()
                 if problems:
                     log.append("problems: " + "; ".join(problems))
-                if not files or fix_rounds >= rounds_limit:
+                if not files or fix_rounds >= rounds_limit or spec_fixes_stopped:
                     stopped = "unverified" if files else "error"
                     if files:
                         log.append(UNVERIFIED)
@@ -193,7 +238,7 @@ def run_spec_build(
                 stopped = "passed"
                 break
             fails = _failure_text(problems, result.output)
-            if fix_rounds < rounds_limit:
+            if fix_rounds < rounds_limit and not spec_fixes_stopped:
                 ask_for_fix(fails)
                 continue
             if last_resort_done or not files:
@@ -228,6 +273,7 @@ def run_spec_build(
                 messages=[{"role": "user", "content": backend.last_user(brief, described, fails)}],
                 max_tokens=backend.spec_max_tokens(),
             )
+            replies.append({"label": "last_resort", "text": reply})
             mapped = map_unit_names(parse_unit_blocks(reply), labels)
             overrides = {name: code for name, code in mapped.items() if name in set(labels)}
             last_resort_units = sorted(overrides)

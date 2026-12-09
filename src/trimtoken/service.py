@@ -185,6 +185,8 @@ def write_output(
         "licence": licence_message,
         "meter": meter,
         "error": result.error,
+        "log": [redact(line) for line in result.log],
+        "replies": list(result.replies),
     }
     (out / "trimtoken-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 

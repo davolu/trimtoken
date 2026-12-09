@@ -21,7 +21,7 @@ def cache_dir() -> Path:
 
 
 def hf_token() -> str | None:
-    """Token for a private model repo. Never log the return value."""
+    """Optional token, only for a private or gated model repo. Never log the return value."""
     for name in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HF_HUB_TOKEN"):
         value = os.environ.get(name)
         if value:
@@ -116,7 +116,7 @@ def ensure_model(
         dest.unlink(missing_ok=True)
         message = redact(str(exc), extra=(token or "",))
         raise ConfigError(
-            "Could not download the local model. If the repo is private, set HF_TOKEN. " + message
+            "Could not download the local model. If the repo is private or gated, set HF_TOKEN. " + message
         ) from None
     if saved.resolve() != dest.resolve() and saved.exists():
         dest.write_bytes(saved.read_bytes())
